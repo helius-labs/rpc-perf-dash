@@ -47,7 +47,7 @@ import {
   heartbeatHarvest,
   createSolanaRpc,
 } from "@rpcbench/send";
-import { SEND_TARGET_CONFIGS, VANTAGE_SAMPLE_SIZE, type Scenario } from "@rpcbench/shared";
+import { SEND_TARGET_CONFIGS, VANTAGE_SAMPLE_SIZE, isBlockedVantage, type Scenario } from "@rpcbench/shared";
 import { ensureProvidersSeeded } from "./seed-providers.js";
 import {
   ROLLUP_INTERVAL_MS,
@@ -160,7 +160,8 @@ function recordDerivationSuccess(method: Method, bucket: string): void {
  * egress_path) triples we fan challenges out to is whatever has heartbeated
  * in the last VANTAGE_FRESHNESS_S seconds — no hardcoded list. New vantages
  * bootstrap by deploying their worker; old ones drop out when they stop
- * heartbeating.
+ * heartbeating. The one exception is BLOCKED_VANTAGES (shared/vantages.ts):
+ * boxes that still heartbeat but must not get work.
  *
  * Cached for the duration of a tick (refreshed at the start of each tick
  * loop iteration) so all per-combo fanouts in one tick agree on the same
@@ -177,11 +178,13 @@ async function refreshActiveVantages(db: ReturnType<typeof createDb>): Promise<v
     WHERE beat_at > now() - (${VANTAGE_FRESHNESS_S}::int || ' seconds')::interval
   `,
   );
-  _activeVantages = rows.map((r) => ({
-    worker_provider: r.worker_provider,
-    region: r.region,
-    egress_path: r.egress_path,
-  }));
+  _activeVantages = rows
+    .filter((r) => !isBlockedVantage(r.worker_provider, r.region))
+    .map((r) => ({
+      worker_provider: r.worker_provider,
+      region: r.region,
+      egress_path: r.egress_path,
+    }));
 }
 const HEARTBEAT_INTERVAL_MS = 5_000;
 const PARTITION_CRON_INTERVAL_MS = 6 * 60 * 60 * 1000;

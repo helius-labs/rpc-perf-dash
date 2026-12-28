@@ -52,7 +52,7 @@ const EXPECTED_VANTAGES: Array<{ provider: string; region: string }> = [
   { provider: "aws", region: "ap-northeast-1" },
   { provider: "teraswitch", region: "ewr" },
   { provider: "teraswitch", region: "ams" },
-  { provider: "teraswitch", region: "tokyo" },
+  // teraswitch/tokyo is in BLOCKED_VANTAGES (packages/shared/src/vantages.ts).
   { provider: "gcp", region: "us-east4" },
   { provider: "gcp", region: "us-west1" },
   { provider: "gcp", region: "europe-west3" },

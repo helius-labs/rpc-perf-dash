@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./vantages.js";
 export * from "./providers.js";
 export * from "./histogram.js";
 export * from "./consensus.js";

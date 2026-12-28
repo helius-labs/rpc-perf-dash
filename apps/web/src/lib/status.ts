@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 import { WORKER_PROVIDER_LABELS } from "@rpcbench/shared";
 import { db } from "@/lib/db";
+import { andNotBlocked } from "@/lib/vantageSql";
 import { singleFlight } from "@/lib/singleFlight";
 import type { TimelineRow } from "@/lib/statusTimeline";
 
@@ -163,14 +164,14 @@ async function fetchPipelineStatusImpl(): Promise<PipelineStatus> {
   // Per-cloud matrix: is it all clouds at once (shared cause) or one lane?
   const cloudRows = (await db().execute(sql`
     WITH clouds AS (
-      SELECT DISTINCT worker_provider FROM worker_heartbeat WHERE beat_at > now() - interval '30 min'
+      SELECT DISTINCT worker_provider FROM worker_heartbeat WHERE beat_at > now() - interval '30 min' ${andNotBlocked()}
     ),
     hb AS (
       SELECT worker_provider,
         extract(epoch from now() - max(beat_at))::int AS hb_age_s,
         max(beat_at)                                  AS last_beat,
         count(DISTINCT worker_id)::int                AS n_workers
-      FROM worker_heartbeat WHERE beat_at > now() - interval '30 min' GROUP BY 1
+      FROM worker_heartbeat WHERE beat_at > now() - interval '30 min' ${andNotBlocked()} GROUP BY 1
     ),
     clm AS (
       SELECT worker_provider, count(*)::int AS claimed_5m

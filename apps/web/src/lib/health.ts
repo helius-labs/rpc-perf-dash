@@ -10,6 +10,7 @@ import { unstable_cache } from "next/cache";
 import { MIN_CONSENSUS_VOTERS } from "@rpcbench/shared";
 import { BENCHMARKED_PROVIDERS } from "@rpcbench/shared/providers";
 import { db } from "@/lib/db";
+import { andNotBlocked } from "@/lib/vantageSql";
 import type {
   BenchmarkedHealth,
   InfraVantageHealth,
@@ -76,7 +77,7 @@ async function fetchProviderHealthImpl(): Promise<ProviderHealthSnapshot> {
     WITH vantages AS (
       SELECT DISTINCT worker_provider, region, egress_path
       FROM worker_heartbeat
-      WHERE beat_at > now() - interval '5 minutes'
+      WHERE beat_at > now() - interval '5 minutes' ${andNotBlocked()}
     ),
     latest_hb AS (
       -- Latest heartbeat per (provider, region, egress_path), plus the
