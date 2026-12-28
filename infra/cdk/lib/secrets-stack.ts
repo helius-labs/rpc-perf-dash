@@ -29,6 +29,11 @@ export class SecretsStack extends Stack {
         // "TODO" strings are placeholders only — they seed the secret's key
         // set at stack creation. Real values are written into Secrets
         // Manager after the first deploy and never live in this template.
+        //
+        // ⚠️ Don't add or remove keys here on an account that is already
+        // deployed: any change to this template makes CloudFormation write a
+        // new secret version, replacing the live values with "TODO". Retired
+        // keys stay (TRITON_URL) and are listed in env-keys.test.ts.
         secretStringTemplate: JSON.stringify({
           NEON_DATABASE_URL_POOLED: "TODO",
           NEON_DATABASE_URL_DIRECT: "TODO",

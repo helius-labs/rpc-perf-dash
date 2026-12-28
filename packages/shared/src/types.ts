@@ -61,7 +61,7 @@ export type Method =
   // Hybrid value (value-majority byte-equal + freshness liveness fallback):
   | "getFeeForMessage"
   // Custom indexer-backed address-history method (Helius/Alchemy/Quicknode;
-  // Triton dropped it and Chainstack never served it → 3-voter panel).
+  // Chainstack never served it → 3-voter panel).
   // Slot-pinned challenges, strict byte-equal — Archetype A:
   | "getTransactionsForAddress";
 
@@ -467,12 +467,11 @@ export type SwapDirection = "forward" | "reverse";
  * provider's standard endpoint (no tips, no relays, no premium send paths) — an
  * apples-to-apples landing comparison.
  */
-export type SendTargetId = "helius" | "alchemy" | "triton" | "quicknode" | "chainstack";
+export type SendTargetId = "helius" | "alchemy" | "quicknode" | "chainstack";
 
 export const SEND_TARGET_IDS: readonly SendTargetId[] = [
   "helius",
   "alchemy",
-  "triton",
   "quicknode",
   "chainstack",
 ];

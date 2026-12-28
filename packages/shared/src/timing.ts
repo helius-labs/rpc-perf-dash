@@ -41,6 +41,13 @@ import type { TLSSocket } from "node:tls";
  * Adding or removing a provider from the panel as a whole DOES bump — it moves
  * many methods at once (v4 was Chainstack joining). See
  * docs/methodology.md § Consensus.
+ *
+ * One exception: retiring Triton (2026-12-28) held at 4. It had returned HTTP
+ * 403 on every request for all retained history, so it never voted and the
+ * decided results already came from the remaining four. A bump would have
+ * emptied every board to mark a change most methods don't have. The methods
+ * whose floors did move (simulateBundle, getStakeMinimumDelegation,
+ * getTokenLargestAccounts) are documented like any per-method panel change.
  */
 export const METHODOLOGY_VERSION = 4 as const;
 

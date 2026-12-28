@@ -64,8 +64,8 @@ export interface ProviderRow {
    * In the consensus model, a benchmarked provider listing a method here is
    * treated as a non-voter for that method (its response is a reliability
    * failure, not a correctness vote against the rest of the panel). E.g.
-   * Quicknode and Chainstack don't serve simulateBundle → 3 voters instead of
-   * 5 on that method, and their samples are scored on reliability only.
+   * Quicknode and Chainstack don't serve simulateBundle → 2 voters instead of
+   * 4 on that method, and their samples are scored on reliability only.
    *
    * Use sparingly — only when the failure is a tier-level "method not
    * available" (HTTP 403 / explicit JSON-RPC method-disabled), not a
@@ -78,8 +78,10 @@ export interface ProviderRow {
    * method, that this provider's tier rejects even though it serves the method
    * in general. Same consequence — non-voter, `tier_method_unsupported`, not
    * penalized — but only for matching buckets. Panel size (and so consensus
-   * floors) stays method-level; only declare this where the reduced panel is
-   * still ≥ 4, so the floors are unchanged.
+   * floors) stays method-level, so a bucket with fewer voters keeps the method's
+   * floors. With 3 voters left under the 3/3 floors, all three must agree; a
+   * 2-1 split is skipped rather than decided. Don't declare this where fewer
+   * than 3 voters would remain — nothing could ever be decided.
    */
   unsupported_buckets?: Partial<Record<Method, readonly string[]>>;
 
@@ -154,9 +156,15 @@ export const PROVIDERS: readonly ProviderRow[] = [
     send_endpoints: [{ name: "helius", url: "env:HELIUS_URL", protocol: "jsonrpc" }],
   },
   {
+    // Retired 2026-12-28: we no longer have access to a Triton endpoint, and
+    // every retained sample (since 2026-11-28) was an HTTP 403. The row stays,
+    // unbenchmarked, so ensureProvidersSeeded() flips `providers.benchmarked`
+    // to false in the DB — deleting it would leave the old row reading true.
+    // To bring it back: benchmarked: true, `sends` + `send_endpoints`, its id in
+    // SEND_TARGET_IDS, and TRITON_URL in every secret list.
     id: "triton",
     name: "Triton",
-    benchmarked: true,
+    benchmarked: false,
     utility: false,
     tier_name: "triton_free",
     retention_slots: "full",
@@ -165,25 +173,8 @@ export const PROVIDERS: readonly ProviderRow[] = [
     data_centers: [{ locations: "undisclosed" }],
     pricing: { monthly_cost_usd: 0 },
     anti_gaming_flags: [],
-    // getTransactionsForAddress: Triton served this compatibly (byte-equal with
-    // Helius and Alchemy) and then dropped it — the endpoint now returns -32601
-    // "Method not found" for it, 100% of calls, while every other method on the
-    // same endpoint stays healthy. Verified live 2026-08-20 (direct probe) and
-    // against the fleet (all retained samples `rpc_error`, zero `correct`).
-    // Left undeclared, its error body scored as a `correctness_failure` on a
-    // method its tier no longer serves AND kept the panel at 2 usable voters
-    // against a 3-voter floor, so every gTFA challenge fleet-wide resolved
-    // `no_consensus` ("only 2 usable voter(s); need >= 3") — the method went
-    // dark on the boards. Declaring it unsupported drops Triton from the
-    // method's panel. Re-probed 2026-08-31: still -32601, still unsupported.
-    // The panel is 3 voters (Helius, Alchemy, Quicknode — Quicknode's variant
-    // became comparable in Aug 2026, see its entry below), so
-    // consensusFloorsForMethod() gives { minGroup: 2, minVoters: 3 }.
     unsupported_methods: ["getTransactionsForAddress"],
     website: "https://triton.one",
-    // Send path: plain JSON-RPC sendTransaction on the standard read endpoint, no tip.
-    sends: true,
-    send_endpoints: [{ name: "triton", url: "env:TRITON_URL", protocol: "jsonrpc" }],
   },
   {
     id: "alchemy",
@@ -199,15 +190,16 @@ export const PROVIDERS: readonly ProviderRow[] = [
     anti_gaming_flags: [],
     website: "https://www.alchemy.com",
     // Alchemy returns -32600 "Unsupported method: getStakeMinimumDelegation on
-    // SOLANA_MAINNET"; the other four serve it and agree
+    // SOLANA_MAINNET"; the other three serve it and agree
     // on value:1. Declaring it unsupported drops Alchemy from that method's
-    // panel (4 voters: Helius, Triton, Quicknode, Chainstack) instead of
+    // panel (3 voters: Helius, Quicknode, Chainstack) instead of
     // scoring its error body as `incorrect`.
     unsupported_methods: ["getStakeMinimumDelegation"],
     // Alchemy rejects every Token-2022 getProgramAccounts (by mint or by
     // owner, any result size) with -32600 "Too many accounts requested (Large
     // number of pubkeys)" — a program-size cap, not a timeout. Drops Alchemy
-    // from the t22 buckets only (4 voters there; SPL + Stake keep all 5).
+    // from the t22 buckets only (3 voters there, which must be unanimous; SPL +
+    // Stake keep all 4).
     unsupported_buckets: { getProgramAccounts: ["t22__"] },
     // Send path: plain JSON-RPC sendTransaction on the standard read endpoint, no tip.
     sends: true,
@@ -227,7 +219,7 @@ export const PROVIDERS: readonly ProviderRow[] = [
     anti_gaming_flags: [],
     // simulateBundle is a Jito extension; Quicknode's Discover tier returns
     // -32601 (Method not found) for it. Declaring it unsupported drops Quicknode
-    // from that method's panel (3 voters: Helius, Triton, Alchemy) instead of
+    // from that method's panel (2 voters: Helius, Alchemy) instead of
     // penalizing it on reliability.
     //
     // getTransactionsForAddress: Quicknode USED to serve a non-comparable
@@ -287,15 +279,14 @@ export const PROVIDERS: readonly ProviderRow[] = [
     send_endpoints: [{ name: "chainstack", url: "env:CHAINSTACK_URL", protocol: "jsonrpc" }],
   },
 
-  // The /sends board == the 5 benchmarked read providers above (each has
+  // The /sends board == the 4 benchmarked read providers above (each has
   // `sends: true` + a `send_endpoints` entry pointing at its standard read URL).
   // We measure plain JSON-RPC sendTransaction — no tips, no relays, no premium
-  // send paths — so `PROVIDERS.filter(p => p.sends)` is exactly those 5.
+  // send paths — so `PROVIDERS.filter(p => p.sends)` is exactly those 4.
 
   // Flux removed from the benchmarked panel: it was a near-zero correctness
   // outlier across every method (e.g. getTransaction 0%, getBlock ~2.6%),
-  // served stale/divergent data, and disabled getProgramAccounts. The panel is
-  // now 5 benchmarked providers.
+  // served stale/divergent data, and disabled getProgramAccounts.
 
   // ────────────────────────────────────────────────────────────
   // Utility endpoint (generator chain observation)
@@ -366,18 +357,17 @@ export function structuralPanelSize(method: Method): number {
  *                agreement group that is also a strict majority.
  *   panel = 3  → { minGroup: 2, minVoters: 3 }  all three must answer, and a
  *                2-1 split is decided in the pair's favour (the lone deviator
- *                is attributed). e.g. simulateBundle and
- *                getTransactionsForAddress (Helius, Alchemy, Quicknode —
- *                Triton and Chainstack don't serve it).
+ *                is attributed). getTransactionsForAddress and
+ *                getTokenLargestAccounts (Helius, Alchemy, Quicknode), and
+ *                getStakeMinimumDelegation (Helius, Quicknode, Chainstack).
  *   panel ≤ 2  → { minGroup: 2, minVoters: 2 }  a pairwise agreement check:
  *                both voters must answer and agree, and a 1-1 split stays
  *                `no_consensus` because there is nothing to break the tie.
  *                Weaker than a majority vote — two providers agreeing on the
  *                same wrong answer is indistinguishable from correct — and
  *                documented as such in docs/methodology.md; the alternative is
- *                scoring such a method not at all. No method is currently in
- *                this regime (getTransactionsForAddress was, between Triton
- *                dropping it in Aug 2026 and Quicknode becoming comparable).
+ *                scoring such a method not at all. simulateBundle (Helius,
+ *                Alchemy) is the only method in this regime.
  *
  * Deliberately keyed off the full static registry, not CONFIGURED_BENCHMARKED():
  * this backs both the worker/generator path (env-configured, registry ids) and
@@ -449,7 +439,7 @@ if (!UTILITY_PROVIDER) {
  * Resolve an endpoint URL, replacing `env:VAR_NAME` placeholders with the
  * actual env value at runtime. Returns null when the env var is missing —
  * callers filter out unconfigured providers. Every provider URL is a full URL
- * env var (HELIUS_URL, TRITON_URL, …), so no per-provider special-casing.
+ * env var (HELIUS_URL, ALCHEMY_URL, …), so no per-provider special-casing.
  */
 export function resolveEndpointUrl(spec: EndpointSpec): string | null {
   if (spec.url.startsWith("env:")) {

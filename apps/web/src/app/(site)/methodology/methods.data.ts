@@ -95,7 +95,7 @@ export interface MethodSpec {
   dormant?: boolean;
 }
 
-const PANEL = "5 voters · Helius, Triton, Alchemy, Quicknode, Chainstack";
+const PANEL = "4 voters · Helius, Alchemy, Quicknode, Chainstack";
 
 export const METHODS: readonly MethodSpec[] = [
   // ---- Byte-equal hash --------------------------------------------------
@@ -240,7 +240,7 @@ export const METHODS: readonly MethodSpec[] = [
       drops: "blockTime, memo, and the freshest 20% of entries before hashing",
     },
     match:
-      "Fast path byte-equal; else tip-anchored Jaccard ≥ 0.8: sigs newer than min(maxSlot) − 32 (~13s) are dropped first, so the panel's two 'finalized' camps ({Helius, Triton} vs {Alchemy, Quicknode}) compare on a window everyone has settled. Falls back to full-set Jaccard when the trim leaves <3 sigs. The archival frozen window is strict byte-equal — everything before the anchor is immutable, so any divergence is a real archive gap (Jaccard tolerance would mask a provider missing up to 15% of deep history).",
+      "Fast path byte-equal; else tip-anchored Jaccard ≥ 0.8: sigs newer than min(maxSlot) − 32 (~13s) are dropped first, so the panel's two 'finalized' camps (Helius vs {Alchemy, Quicknode}) compare on a window everyone has settled. Falls back to full-set Jaccard when the trim leaves <3 sigs. The archival frozen window is strict byte-equal — everything before the anchor is immutable, so any divergence is a real archive gap (Jaccard tolerance would mask a provider missing up to 15% of deep history).",
     voters: PANEL,
     notes: [
       "An empty list (e.g. a provider past its retention horizon) abstains rather than dissenting, so it can't force a no-consensus.",
@@ -265,7 +265,7 @@ export const METHODS: readonly MethodSpec[] = [
     match:
       "Fast path byte-equal; else Jaccard ≥ 0.75 over the holder-address set, which tolerates ~2–3 rank-boundary swaps on the 20-element list.",
     voters:
-      "4 voters · Helius, Triton, Alchemy, Quicknode (Chainstack returns \"only available on dedicated nodes\" for getTokenLargestAccounts → tier_method_unsupported)",
+      "3 voters · Helius, Alchemy, Quicknode (Chainstack returns \"only available on dedicated nodes\" for getTokenLargestAccounts → tier_method_unsupported)",
     notes: [
       "The spec returns the 20 largest holders, but some providers (Quicknode) return up to 100; the projection caps to the top-20 by amount before comparison, so a longer list is not a false mismatch.",
       "Chainstack's shared/free tier restricts this to dedicated nodes only (confirmed live, -32601); dropped from the panel as unsupported, not penalized.",
@@ -392,7 +392,7 @@ export const METHODS: readonly MethodSpec[] = [
       drops: "n/a (handler registered but the generator never dispatches it)",
     },
     match:
-      "Cannot reach a 3-voter consensus on the current panel at any timeout: only Triton (~6s) and Alchemy (~9s) compute it live and agree, Quicknode serves a stale cache, Helius hangs >30s. The handler stays registered (dormant) so any in-flight straggler resolves safely; re-enabling is a one-line add to allMethodBucketCombos.",
+      "Cannot reach a 3-voter consensus on the current panel at any timeout: only Alchemy (~9s) computes it live, Quicknode serves a stale cache, Helius hangs >30s. The handler stays registered (dormant) so any in-flight straggler resolves safely; re-enabling is a one-line add to allMethodBucketCombos.",
     voters: "—",
   },
 
@@ -743,8 +743,9 @@ export const METHODS: readonly MethodSpec[] = [
     },
     projection: { keeps: "{ summary, perTx:[{ err, unitsConsumed }] }", drops: "logs, per-account snapshots" },
     match: "Byte-equal. Deterministic for the constant Memo bundle.",
-    voters: "3 voters · Helius, Triton, Alchemy (Quicknode and Chainstack do not serve simulateBundle → tier_method_unsupported)",
+    voters: "2 voters · Helius, Alchemy (Quicknode and Chainstack do not serve simulateBundle → tier_method_unsupported)",
     notes: [
+      "With two voters this is a pairwise agreement check: both must answer and match, and a disagreement is skipped because nothing can break a 1–1 tie.",
       "Jito extension; Quicknode and Chainstack both return -32601 and are dropped from the panel (declared unsupported, not penalized).",
       "Config-flag handling is provider-sensitive, so validate live before relying on the correctness number.",
     ],
@@ -812,9 +813,9 @@ export const METHODS: readonly MethodSpec[] = [
     projection: { keeps: "{ value } (lamports)", drops: "context.slot" },
     match: "Byte-equal. A protocol-fixed network constant, identical across the serving providers.",
     voters:
-      "4 voters · Helius, Triton, Quicknode, Chainstack (Alchemy returns \"unsupported method\" for getStakeMinimumDelegation → tier_method_unsupported)",
+      "3 voters · Helius, Quicknode, Chainstack (Alchemy returns \"unsupported method\" for getStakeMinimumDelegation → tier_method_unsupported)",
     notes: [
-      "Alchemy is dropped as unsupported (not penalized); the remaining four decide by strict majority.",
+      "Alchemy is dropped as unsupported (not penalized); the remaining three must all answer, and a 2-1 split is decided for the pair.",
       "Standard JSON-RPC method — confirmed live against a Chainstack mainnet endpoint.",
     ],
   },
@@ -861,7 +862,7 @@ export const METHODS: readonly MethodSpec[] = [
       "Well-formedness, byte-equal (committed family). A Jaccard-over-pubkeys path is authored but rarely reaches a 3-voter majority — the ~4576-node payload only succeeds ~50% under fanout, so ≥3 voters rarely co-occur. Dormant pending re-validation from a deployed worker.",
     voters: PANEL,
     dormant: true,
-    notes: ["Dormant: all five providers serve it, but the large payload doesn't reliably reach the 3-voter consensus floor from the dry-run client. Re-enable + re-test from a deployed worker."],
+    notes: ["Dormant: the whole panel serves it, but the large payload doesn't reliably reach the 3-voter consensus floor from the dry-run client. Re-enable + re-test from a deployed worker."],
   },
   {
     name: "getLargestAccounts",
@@ -871,10 +872,10 @@ export const METHODS: readonly MethodSpec[] = [
     input: { draws: "Nothing", from: "the request itself (network-wide top accounts)", buckets: "1: default", commitment: "finalized" },
     projection: { keeps: "the account address set (the RPC natively returns ≤20; no cap is applied)", drops: "all lamports balances (only addresses are kept)" },
     match:
-      "Jaccard ≥ 0.75 over the address set when served. NOT benchmarkable on the current panel: only Quicknode confirmed serves it (Helius 500s, Triton rate-limits, Alchemy blocks the method); Chainstack returns \"only available on dedicated nodes\" (confirmed live, same restriction as getTokenLargestAccounts). Can never reach 3 voters regardless.",
+      "Jaccard ≥ 0.75 over the address set when served. NOT benchmarkable on the current panel: only Quicknode confirmed serves it (Helius 500s, Alchemy blocks the method); Chainstack returns \"only available on dedicated nodes\" (confirmed live, same restriction as getTokenLargestAccounts). Can never reach 3 voters regardless.",
     voters: PANEL,
     dormant: true,
-    notes: ["Dormant: only 1 of 5 panel providers serves getLargestAccounts (Quicknode; Chainstack confirmed dedicated-nodes-only; expensive full-account scan), so consensus is structurally impossible. Re-enable if the panel changes."],
+    notes: ["Dormant: only 1 of 4 panel providers serves getLargestAccounts (Quicknode; Chainstack confirmed dedicated-nodes-only; expensive full-account scan), so consensus is structurally impossible. Re-enable if the panel changes."],
   },
   {
     name: "getFeeForMessage",
@@ -911,18 +912,17 @@ export const METHODS: readonly MethodSpec[] = [
       keeps:
         "signatures mode: { signature, slot, err } per entry; full mode: { signature, slot, err, fee, preBalances, postBalances } per tx — both sorted by (slot, signature); err normalized (BorshIoError → unit form)",
       drops:
-        "paginationToken (provider-internal cursor), blockTime, memo, confirmationStatus, transactionIndex (vote-tx counting parity unverified), and in full mode the message body, logs, innerInstructions, loadedAddresses, rewards, and version (Triton omits the field entirely)",
+        "paginationToken (provider-internal cursor), blockTime, memo, confirmationStatus, transactionIndex (vote-tx counting parity unverified), and in full mode the message body, logs, innerInstructions, loadedAddresses, rewards, and version",
     },
     match:
       "Byte-equal. \"The newest ≤limit txs at or before the pin\" is an immutable answer: the finalized-semantics tip drift that forces getSignaturesForAddress into a Jaccard tolerance lives at the tip, which the pin excludes. Yields a byte-match across signatures-mode and full-mode probes.",
     voters:
-      "3 voters · Helius, Alchemy, Quicknode (Chainstack never served it; Triton dropped it in Aug 2026 → both tier_method_unsupported)",
+      "3 voters · Helius, Alchemy, Quicknode (Chainstack never served it → tier_method_unsupported)",
     notes: [
       "Custom indexer-backed method (not in the standard Solana JSON-RPC set). Params stick to the cross-provider common subset: no Helius-only tokenTransfer filter, no processed commitment, full-mode limit under Alchemy's cap.",
       "Quicknode's variant used to be non-comparable — a bare array instead of the {data, paginationToken} envelope, always-full details, the slot filter ignored, string commitment rejected — so it was a non-voter. Re-probed live 2026-08-31: all of that is fixed, and its responses are byte-equal with Helius and Alchemy across both buckets. It votes again, restoring a 3-voter panel.",
       "Chainstack returns -32601 Method not found (confirmed live) — it's a standard Solana core RPC node, and this is a proprietary indexer API, not part of the standard method set.",
-      "Triton served this compatibly and then dropped it: the endpoint returns -32601 Method not found for this method while every other method on it stays healthy (verified live 2026-08-20). It's now a non-voter here rather than being scored wrong on a method its tier no longer serves.",
-      "Panel changed twice in Aug 2026: Triton's drop took it to 2 voters (a pairwise agreement check, no tie-breaker), then Quicknode becoming comparable restored 3 voters and the ordinary 2-of-3 rule. Both changes landed under methodology version 4, so this method's correctness series changes shape twice within one version — read a step there as a rule change, not a provider regression.",
+      "Panel changed twice in Aug 2026: Triton (since retired from the benchmark) dropping the method took it to 2 voters (a pairwise agreement check, no tie-breaker), then Quicknode becoming comparable restored 3 voters and the ordinary 2-of-3 rule. Both changes landed under methodology version 4, so this method's correctness series changes shape twice within one version — read a step there as a rule change, not a provider regression.",
       "The non-high-activity address filter is load-bearing: vote-authority addresses diverge massively across providers' indexers (vote-tx indexing differs), and filtering them is what makes byte-equal consensus possible.",
     ],
   },
@@ -939,7 +939,7 @@ export interface MethodParamSummary {
   techniqueDetail: string;
   /** "What kind of answer is this", e.g. "Immutable block (read at confirmed)". */
   shape: string;
-  /** Voter-panel line, e.g. "5 voters · Helius, Triton, Alchemy, Quicknode, Chainstack". */
+  /** Voter-panel line, e.g. "4 voters · Helius, Alchemy, Quicknode, Chainstack". */
   voters: string;
 }
 

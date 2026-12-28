@@ -69,40 +69,55 @@ separately:
 | No clear majority (e.g. a 2–2 tie) | Skipped — too close to call |
 | A clear majority agrees | That group is **correct**; anyone who disagrees is **wrong** |
 
-**Who votes.** The panel is **Helius, Triton, Alchemy, Quicknode, and
-Chainstack**, five providers on most methods. If a provider's plan doesn't offer
-a method, it isn't counted for or against on that method.
+**Who votes.** The panel is **Helius, Alchemy, Quicknode, and Chainstack**,
+four providers on most methods. If a provider's plan doesn't offer a method, it
+isn't counted for or against on that method.
 
 Some methods have fewer voters, because a panel provider either doesn't offer
 the method or returns it in a format we can't compare against the others:
 
-- `simulateBundle` — three voters (Helius, Triton, Alchemy). Neither Quicknode
+- `simulateBundle` — two voters (Helius, Alchemy). Neither Quicknode
   nor Chainstack serve it: it's a Jito bundle-simulation extension, and neither
   runs Jito-enabled infra on this tier.
 - `getTransactionsForAddress` — three voters (Helius, Alchemy, Quicknode).
   It's a custom indexer-backed method, not standard Solana JSON-RPC:
-  Chainstack (a standard core RPC node) doesn't serve it at all, and Triton —
-  which did serve it compatibly — dropped it in August 2026 and now returns
-  "Method not found" for it while every other method on the same endpoint stays
-  healthy. Quicknode ran the opposite course: its variant was non-comparable
-  (a different response envelope, and it ignored both the slot pin and the
-  detail-level option), and it became byte-comparable with the rest of the
-  panel in August 2026.
-- `getStakeMinimumDelegation` — four voters (Helius, Triton, Quicknode,
-  Chainstack). Alchemy returns "unsupported method"; it's a standard method
-  everyone else on the panel serves.
-- `getTokenLargestAccounts` — four voters (Helius, Triton, Alchemy,
-  Quicknode). Chainstack's shared tier restricts it to dedicated nodes only.
-- `getProgramAccounts`, Token-2022 buckets only — four voters (Helius, Triton,
+  Chainstack (a standard core RPC node) doesn't serve it at all. Quicknode's
+  variant was non-comparable (a different response envelope, and it ignored both
+  the slot pin and the detail-level option) until it became byte-comparable with
+  the rest of the panel in August 2026.
+- `getStakeMinimumDelegation` — three voters (Helius, Quicknode, Chainstack).
+  Alchemy returns "unsupported method"; it's a standard method everyone else on
+  the panel serves.
+- `getTokenLargestAccounts` — three voters (Helius, Alchemy, Quicknode).
+  Chainstack's shared tier restricts it to dedicated nodes only.
+- `getProgramAccounts`, Token-2022 buckets only — three voters (Helius,
   Quicknode, Chainstack). Alchemy rejects every Token-2022 query with "Too many
-  accounts requested". SPL Token and Stake buckets keep all five voters.
+  accounts requested". SPL Token and Stake buckets keep all four voters.
 
-On the two three-voter methods (`simulateBundle` and
-`getTransactionsForAddress`), two providers agreeing is enough to settle the
-answer (the third is then the odd one out and scored wrong). We still need all
-three to answer for the test to count. There's no external tie-breaker, so two
-independent providers agreeing is the entire correctness signal there. The two
-four-voter methods need the usual strict majority (3 of 4) instead.
+On the three-voter methods (`getTransactionsForAddress`,
+`getStakeMinimumDelegation` and `getTokenLargestAccounts`), two providers
+agreeing is enough to settle the answer (the third is then the odd one out and
+scored wrong). We still need all three to answer for the test to count. There's
+no external tie-breaker, so two independent providers agreeing is the entire
+correctness signal there. The Token-2022 `getProgramAccounts` buckets are
+stricter: they keep the method's 3-vote minimum, so all three voters must agree
+and a 2–1 split is skipped.
+
+`simulateBundle` is weaker still. With two voters it's a *pairwise agreement
+check*: both must answer and match, a disagreement is thrown out (nothing can
+break a 1–1 tie), and two providers agreeing on the same wrong answer looks the
+same as both being right.
+
+**Triton was retired on 2026-12-28.** We no longer have access to an endpoint,
+and every request in our retained history (since 2026-11-28) returned HTTP 403,
+so it had no valid results to score or vote with. Removing a provider normally
+bumps the methodology version, which restarts every board. We held it at 4
+because the decided results were already coming from the remaining four
+providers. What did change is the rule on three methods: `simulateBundle` had
+needed three answers and could only get two, so it was never decided, and
+`getStakeMinimumDelegation` and `getTokenLargestAccounts` had needed all three
+remaining providers to agree. Read a step in those series on that date as a
+rule change.
 
 **`getTransactionsForAddress`'s panel changed twice in August 2026, and we'd
 rather say so than quietly restate the current rule.** Triton dropped the
@@ -121,17 +136,15 @@ throughout and carry no such asterisk.
 These voter counts describe the **full published panel** and are fixed
 regardless of which subset a given deployment actually configures. A
 reproducer who runs the full generator/worker/DB stack (this repo's "Option
-B") but deliberately configures fewer than all five provider env vars — fully
+B") but deliberately configures fewer than all four provider env vars — fully
 supported, see the README — still gets these fixed thresholds, not ones
 recomputed from their smaller subset. Concretely: a reproducer running only
-Helius+Triton+Quicknode for `getStakeMinimumDelegation` (omitting Chainstack)
-only ever gets 3 actual votes, but the thresholds are still derived from the
-full 4-voter structural panel, so the relaxed 2-of-3 rule never kicks in —
-those 3 votes must agree unanimously, and a 2-1 split among them is rejected
-as `no_consensus` rather than being decided in the majority's favor. Under the
-pre-Chainstack four-provider panel that same subset (then the *entire* panel
-for this method) would have gotten the two-of-three relaxation instead. This
-is a known, accepted trade-off, not a bug — the alternative (deriving
+Helius+Alchemy+Quicknode for `getTransaction` (omitting Chainstack) only ever
+gets 3 actual votes, but the thresholds are still derived from the full 4-voter
+structural panel, so the relaxed 2-of-3 rule never kicks in — those 3 votes must
+agree unanimously, and a 2-1 split among them is rejected as `no_consensus`
+rather than being decided in the majority's favor. This is a known, accepted
+trade-off, not a bug — the alternative (deriving
 thresholds from each run's actual configuration) would make the CLI's own
 quickstart reporting unreliable, since CLI-mode providers never populate
 these env vars in the first place. (Honeypots — spot-check tests where we already know the
@@ -313,8 +326,7 @@ similarity threshold, a slot tolerance, or a well-formedness check.
 
 `getTransactionsForAddress` is a non-standard method — an indexer-backed
 address-history API served comparably by Helius, Alchemy and Quicknode
-(Chainstack doesn't serve it and Triton dropped it in August 2026; see the
-consensus section). Two things differ from its standard sibling
+(Chainstack doesn't serve it; see the consensus section). Two things differ from its standard sibling
 `getSignaturesForAddress`:
 
 - **Slot-pinned, byte-equal.** Every test pins the query to `slot ≤ tip − 5000`
@@ -465,10 +477,10 @@ It is versioned independently (`SEND_METHODOLOGY_VERSION`); read scoring is
 untouched.
 
 ### Targets
-The **5 benchmarked read RPC providers** — **Helius**, **Alchemy**, **Triton**,
+The **4 benchmarked read RPC providers** — **Helius**, **Alchemy**,
 **Quicknode**, **Chainstack** (send-target id === provider id, each once). We send
 **plain JSON-RPC `sendTransaction`** to every provider's **standard endpoint** —
-the identical call for all five, **no tips, no relays, no premium/staked/Jito send
+the identical call for all four, **no tips, no relays, no premium/staked/Jito send
 paths**. The only per-tick lever is the shared adaptive **priority fee** (below),
 applied uniformly, so it's a clean apples-to-apples landing comparison of each
 provider's ordinary `sendTransaction`. (Providers may auto-route the standard call
@@ -533,7 +545,7 @@ the shared blockhash — at zero extra compute (no memo). The priority fee is
 band (where providers separate), so `R_send` ranks near the contention margin —
 not an absolute production landing rate. Cross-time comparisons should account for
 the in-effect fee (stamped on every row), which moves with network conditions.
-Because the call and fee are identical for all five, no provider gets special
+Because the call and fee are identical for all four, no provider gets special
 treatment — differences are purely in how each provider's own infrastructure
 handles the standard `sendTransaction`.
 

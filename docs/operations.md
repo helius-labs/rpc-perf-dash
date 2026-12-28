@@ -629,7 +629,7 @@ loop folded into the generator (it's already a leader-elected singleton).
 **There are no send-specific worker secrets.** The /sends board == the 5
 benchmarked read providers, each with `sends: true` + a `send_endpoints` entry
 pointing at its **standard read URL** (`env:HELIUS_URL`, `ALCHEMY_URL`,
-`TRITON_URL`, `QUICKNODE_URL`, `CHAINSTACK_URL`) — we measure plain JSON-RPC
+`QUICKNODE_URL`, `CHAINSTACK_URL`) — we measure plain JSON-RPC
 `sendTransaction`, no tips, no relays. So `SEND_ENV_KEYS` resolves entirely to
 read-panel keys already in `WORKER_SECRET_KEYS` (deduped) — **nothing extra to
 seed on any cloud.** `env-keys.test.ts` still guards the terraform/seed-secrets/CDK

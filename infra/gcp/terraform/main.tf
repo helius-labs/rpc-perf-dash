@@ -25,7 +25,6 @@ locals {
   secret_keys = toset([
     "NEON_DATABASE_URL_POOLED",
     "HELIUS_URL",
-    "TRITON_URL",
     "ALCHEMY_URL",
     "QUICKNODE_URL",
     "CHAINSTACK_URL",

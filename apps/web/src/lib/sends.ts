@@ -13,7 +13,12 @@ import {
   type SendScoringWeights,
   type SendTargetMetrics,
 } from "@rpcbench/shared/sendScoring";
-import { SEND_METHODOLOGY_VERSION, GEO_REGIONS, type GeoRegion } from "@rpcbench/shared";
+import {
+  SEND_METHODOLOGY_VERSION,
+  SEND_TARGET_IDS,
+  GEO_REGIONS,
+  type GeoRegion,
+} from "@rpcbench/shared";
 import { WORKER_PROVIDER_LABELS } from "@rpcbench/shared/providers";
 import { scenarioLabel, targetLabel } from "@/lib/sendLabels";
 import { db } from "@/lib/db";
@@ -21,6 +26,15 @@ import type { ChartSeries } from "@/lib/chartData";
 import type { ScoreSeries } from "@/lib/leaderboard";
 
 const CACHE_TTL_S = 120;
+
+/**
+ * Only the current roster. A retired target's rows stay in the rollups, and
+ * would otherwise keep a ranked slot until they age out of the window.
+ */
+const ON_ROSTER = sql`AND send_target IN (${sql.join(
+  SEND_TARGET_IDS.map((id) => sql`${id}`),
+  sql`, `,
+)})`;
 
 export interface SendBoardRow {
   rank: number;
@@ -145,6 +159,7 @@ const loadSendBoard = unstable_cache(
       WHERE grain = ${grain}
         AND methodology_version = ${SEND_METHODOLOGY_VERSION}
         AND window_start = ${window.window_start}::timestamptz
+        ${ON_ROSTER}
         ${scenario ? sql`AND scenario = ${scenario}` : sql``}
       GROUP BY send_target, scenario, geo
     `)) as unknown as AggRow[];
@@ -162,6 +177,7 @@ const loadSendBoard = unstable_cache(
       WHERE grain = ${grain}
         AND methodology_version = ${SEND_METHODOLOGY_VERSION}
         AND window_start = ${window.window_start}::timestamptz
+        ${ON_ROSTER}
         ${scenario ? sql`AND scenario = ${scenario}` : sql``}
       GROUP BY send_target
     `)) as unknown as {
@@ -347,6 +363,7 @@ export const fetchSendChart = unstable_cache(
       WHERE grain = ${grain}
         AND methodology_version = ${SEND_METHODOLOGY_VERSION}
         AND window_start >= now() - (${String(windowHours)} || ' hours')::interval
+        ${ON_ROSTER}
       GROUP BY send_target, window_start
       ORDER BY window_start ASC
     `)) as unknown as {
@@ -422,6 +439,7 @@ export const fetchSendSeries = unstable_cache(
       WHERE grain = ${grain}
         AND methodology_version = ${SEND_METHODOLOGY_VERSION}
         AND window_start >= now() - (${String(windowHours)} || ' hours')::interval
+        ${ON_ROSTER}
       GROUP BY send_target, window_start
       ORDER BY window_start ASC
     `)) as unknown as {
@@ -564,6 +582,7 @@ export const fetchSendTableData = unstable_cache(
       WHERE grain = ${grain}
         AND methodology_version = ${SEND_METHODOLOGY_VERSION}
         AND window_start = latest.w
+        ${ON_ROSTER}
     `)) as unknown as SendAggRawRow[];
 
     const geoSet = new Set<string>(GEO_REGIONS);

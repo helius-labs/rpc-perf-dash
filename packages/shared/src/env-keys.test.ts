@@ -19,6 +19,14 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WORKER_SECRET_KEYS, AWS_ENV_KEYS } from "./env-keys.js";
 
+/**
+ * Keys still in the CDK secret template although nothing reads them any more.
+ * Don't remove them from the template: changing `generateSecretString` makes
+ * CloudFormation write a NEW secret version from the template, replacing the
+ * live values in `rpcbench/env` with the "TODO" placeholders.
+ */
+const RETIRED_CDK_TEMPLATE_KEYS = ["TRITON_URL"];
+
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, rel), "utf8");
 
@@ -53,7 +61,7 @@ test("seed-secrets.sh WORKER_SECRETS == WORKER_SECRET_KEYS", () => {
   assertSameSet(keys, WORKER_SECRET_KEYS, "seed-secrets.sh WORKER_SECRETS drifted from WORKER_SECRET_KEYS");
 });
 
-test("CDK secretStringTemplate keys ∪ generateStringKey == AWS_ENV_KEYS", () => {
+test("CDK secretStringTemplate keys ∪ generateStringKey == AWS_ENV_KEYS + retired keys", () => {
   const cdk = read("infra/cdk/lib/secrets-stack.ts");
   // Template keys: `KEY: "..."` inside the JSON.stringify({ ... }) object.
   const templateKeys = keysInTemplate(cdk);
@@ -61,7 +69,7 @@ test("CDK secretStringTemplate keys ∪ generateStringKey == AWS_ENV_KEYS", () =
   const genMatch = cdk.match(/generateStringKey:\s*["']([A-Z0-9_]+)["']/);
   assert.ok(genMatch, "generateStringKey not found in secrets-stack.ts");
   const all = [...templateKeys, genMatch[1]!];
-  assertSameSet(all, AWS_ENV_KEYS, "CDK secret key set drifted from AWS_ENV_KEYS");
+  assertSameSet(all, [...AWS_ENV_KEYS, ...RETIRED_CDK_TEMPLATE_KEYS], "CDK secret key set drifted from AWS_ENV_KEYS");
 });
 
 /** Keys inside `secretStringTemplate: JSON.stringify({ ... })`. */

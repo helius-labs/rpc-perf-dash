@@ -5,6 +5,26 @@ Product releases for the RPC Benchmark Dashboard, following
 DB schema, infra, and fixes. Methodology and scoring behavior is documented in
 [`docs/methodology.md`](docs/methodology.md).
 
+## 1.3.0 — 2026-12-28
+
+- **Triton retired from the read and send boards.** We no longer have access to
+  an endpoint: every retained request (since 2026-11-28) returned HTTP 403. The
+  registry row stays with `benchmarked: false` so the generator's provider seed
+  clears the DB flag. The panel is now Helius, Alchemy, Quicknode, Chainstack.
+- Consensus floors move on three methods. `simulateBundle` goes to
+  `{ minGroup: 2, minVoters: 2 }` (Helius, Alchemy; it could never reach three
+  answers before). `getStakeMinimumDelegation` and `getTokenLargestAccounts` go
+  to `{ minGroup: 2, minVoters: 3 }`.
+- `METHODOLOGY_VERSION` stays at **4**. Removing a provider normally bumps it;
+  this one cast no votes in retained history, so a bump would have emptied every
+  board without changing what the other methods measure.
+- `TRITON_URL` is gone from the worker secret lists. The next `terraform apply`
+  deletes that GCP secret. It stays in the CDK secret template on purpose:
+  editing the template makes CloudFormation overwrite `rpcbench/env` with
+  placeholders.
+- **`BLOCKED_VANTAGES`** (`packages/shared/src/vantages.ts`): vantages that get no
+  work even while they heartbeat. Blocks the unreachable TeraSwitch Tokyo box.
+
 ## 1.2.2 — 2026-08-31
 
 - **Quicknode votes on `getTransactionsForAddress` again.** Its variant had
