@@ -197,6 +197,7 @@ export const GEO_REGION_MAP: Record<string, Record<string, GeoRegion>> = {
     ord: "na-east", // Chicago
     atl: "na-east", // Atlanta
     mia: "na-east", // Miami
+    dfw: "na-east", // Dallas
     yyz: "na-east", // Toronto
     yul: "na-east", // Montreal
     // North America West

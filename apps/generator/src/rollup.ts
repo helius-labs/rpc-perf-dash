@@ -198,7 +198,10 @@ async function rollup5m(db: DbClient): Promise<void> {
   await rollupTier(db, {
     table: "rollups_5m",
     windowStart: sql`date_trunc('hour', started_at) + floor(extract(minute from started_at) / 5) * interval '5 min'`,
-    timeFilter: sql`started_at >= now() - interval '15 min' AND started_at < date_trunc('minute', now())`,
+    // The floor must sit on a 5-min boundary. A bare `now() - 15 min` starts
+    // mid-bucket, so the last pass over each bucket would overwrite its full
+    // counts with only the tail of its samples.
+    timeFilter: sql`started_at >= date_bin('5 minutes', now() - interval '15 min', timestamptz '2000-01-01') AND started_at < date_trunc('minute', now())`,
   });
 }
 

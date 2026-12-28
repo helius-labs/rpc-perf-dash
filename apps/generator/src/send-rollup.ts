@@ -12,6 +12,17 @@ import { sql } from "drizzle-orm";
 import type { DbClient } from "@rpcbench/db";
 import { geoRegionValuesSql } from "./rollup.js";
 
+/**
+ * How far back each long tier is rebuilt from raw rows. Each starts on a bucket
+ * boundary: a floor inside a bucket would overwrite its full counts with only
+ * the tail of its rows. The 1d reach matches the raw retention
+ * (LANDING_RETENTION_DAYS in partitions.ts); older days keep their stored values.
+ */
+const REBUILD_FLOOR = {
+  "1h": "date_trunc('hour', now()) - interval '48 hours'",
+  "1d": "date_trunc('day', now()) - interval '7 days'",
+} as const;
+
 /** Fold raw landing rows into a rollup table for one window grain. */
 async function foldTier(
   db: DbClient,
@@ -74,14 +85,14 @@ export async function runSendRollup5m(db: DbClient): Promise<void> {
     "send_rollups_5m",
     "5m",
     "to_timestamp(floor(extract(epoch from started_at) / 300) * 300)",
-    "now() - interval '2 hours'",
+    "to_timestamp(floor(extract(epoch from now()) / 300) * 300) - interval '2 hours'",
   );
 }
 
-/** Heavy tiers: 1h (last 48h) + 1d (last 30d). */
+/** Heavy tiers: 1h (last 48h) + 1d (last 7d). */
 export async function runSendHeavyRollups(db: DbClient): Promise<void> {
-  await foldTier(db, "send_rollups", "1h", "date_trunc('hour', started_at)", "now() - interval '48 hours'");
-  await foldTier(db, "send_rollups", "1d", "date_trunc('day', started_at)", "now() - interval '30 days'");
+  await foldTier(db, "send_rollups", "1h", "date_trunc('hour', started_at)", REBUILD_FLOOR["1h"]);
+  await foldTier(db, "send_rollups", "1d", "date_trunc('day', started_at)", REBUILD_FLOOR["1d"]);
 }
 
 /**

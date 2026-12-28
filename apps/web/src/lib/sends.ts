@@ -112,7 +112,7 @@ export interface SendBoardAt {
  * could disagree, pairing one bucket's rows with another's outcome counts.
  *
  * `completeOnly` picks the newest bucket that has FINISHED rather than the
- * newest that exists. The 1d fold re-folds the last 30 days every tick
+ * newest that exists. The 1d fold re-folds the last 7 days every tick
  * (`runSendHeavyRollups`), so `max(window_start)` is always the current,
  * still-filling day — right for the live board, wrong for anything that
  * publishes a dated figure, which would otherwise stamp a partial day with

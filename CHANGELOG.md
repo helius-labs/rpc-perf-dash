@@ -24,6 +24,10 @@ DB schema, infra, and fixes. Methodology and scoring behavior is documented in
   placeholders.
 - **`BLOCKED_VANTAGES`** (`packages/shared/src/vantages.ts`): vantages that get no
   work even while they heartbeat. Blocks the unreachable TeraSwitch Tokyo box.
+- **Fixes.** Cloudflare's Dallas PoP (`dfw`) maps to North America East; its
+  samples were missing from every board. The 5-minute rollup and the hourly send
+  rollup start on a bucket boundary, so their last pass no longer replaces a full
+  bucket with part of its samples. History isn't backfilled.
 
 ## 1.2.2 — 2026-08-31
 
