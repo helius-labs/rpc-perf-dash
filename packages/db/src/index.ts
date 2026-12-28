@@ -49,7 +49,11 @@ export function createDb(opts: DbOptions): DbClient {
     // generator's leader advisory lock on a persistent session (the lock client
     // is created with max:1 in apps/generator/src/index.ts); idling that
     // connection out would release the lock and flap leadership.
-    ...(opts.mode === "pooled" ? { idle_timeout: 60 } : {}),
+    //
+    // For the same reason `direct` turns off max_lifetime: postgres.js closes
+    // every connection after a random 30-60 min by default, which released the
+    // leader lock and restarted the generator about 50 times a day.
+    ...(opts.mode === "pooled" ? { idle_timeout: 60 } : { max_lifetime: null }),
   });
   return drizzle(sql, { schema });
 }
