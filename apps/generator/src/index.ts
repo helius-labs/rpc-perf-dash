@@ -34,6 +34,7 @@ import {
 } from "./statusTimeline.js";
 import { runSendTick } from "./send/tick.js";
 import { runConfirmPoll, heartbeatConfirm } from "./send/confirm.js";
+import { DailyRebuildSchedule } from "./dailyRebuild.js";
 import { runSendRollup5m, runSendHeavyRollups, runSendLeaderboard } from "./send-rollup.js";
 import {
   KeyRegistry,
@@ -946,6 +947,7 @@ async function main() {
   // Heavy rollup — own 5-min interval + own overlap guard. Folds rollups grain='1h'/'1d',
   // prunes, and refreshes eligibility. Safe to overrun: it only defers itself,
   // never the fast rollup5m above (and writes disjoint targets from it).
+  const rollupDaily = new DailyRebuildSchedule();
   let heavyRollupInFlight = false;
   const runHeavyRollup = (label: string) => {
     if (heavyRollupInFlight) {
@@ -953,7 +955,7 @@ async function main() {
       return;
     }
     heavyRollupInFlight = true;
-    runHeavyRollups(db)
+    runHeavyRollups(db, rollupDaily)
       .catch((err) => console.error(label, err))
       .finally(() => {
         heavyRollupInFlight = false;
@@ -967,6 +969,7 @@ async function main() {
   // from the rollup tick so the heavy GROUPING SETS / win-ranking CTEs can run
   // long without starving rollup5m. Writes disjoint tables from the rollup
   // tick, so the two are safe to run concurrently.
+  const leaderboardDaily = new DailyRebuildSchedule();
   let lbInFlight = false;
   const runLeaderboard = (label: string) => {
     if (lbInFlight) {
@@ -974,7 +977,7 @@ async function main() {
       return;
     }
     lbInFlight = true;
-    runLeaderboardPrecompute(db)
+    runLeaderboardPrecompute(db, leaderboardDaily)
       .catch((err) => console.error(label, err))
       .finally(() => {
         lbInFlight = false;
@@ -1200,14 +1203,28 @@ async function main() {
         });
     }, confirmPollMs);
 
-    // Send rollups — separate intervals (never chained onto the read tail).
+    // Send rollups — separate intervals (never chained onto the read tail), each
+    // with its own overlap guard so a slow run can't stack a second one on top.
+    let sendRollup5mInFlight = false;
     setInterval(() => {
-      runSendRollup5m(db).catch((err) => console.error("[send/rollup5m]", (err as Error).message));
+      if (sendRollup5mInFlight) return;
+      sendRollup5mInFlight = true;
+      runSendRollup5m(db)
+        .catch((err) => console.error("[send/rollup5m]", (err as Error).message))
+        .finally(() => {
+          sendRollup5mInFlight = false;
+        });
     }, ROLLUP_INTERVAL_MS);
+    let sendHeavyInFlight = false;
     setInterval(() => {
+      if (sendHeavyInFlight) return;
+      sendHeavyInFlight = true;
       runSendHeavyRollups(db)
         .then(() => runSendLeaderboard(db))
-        .catch((err) => console.error("[send/rollup-heavy]", (err as Error).message));
+        .catch((err) => console.error("[send/rollup-heavy]", (err as Error).message))
+        .finally(() => {
+          sendHeavyInFlight = false;
+        });
     }, ROLLUP_INTERVAL_MS);
   } else {
     console.log("[send] disabled (set SENDS_ENABLED=true to enable)");

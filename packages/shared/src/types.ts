@@ -306,8 +306,8 @@ export function rollupSourceForWindow(
  * Map a window to the LEADERBOARD precompute grain (≤7d → '1h', >7d → '1d'). All
  * four precompute tables (leaderboard_agg / leaderboard_challenges /
  * leaderboard_failures / latency_histogram) are single merged tables
- * discriminated by this grain; the precompute is refreshed every 5 min, so it
- * serves all windows, not just long ones.
+ * discriminated by this grain; '1h' is refreshed every 5 min and '1d' about
+ * every 30, so it serves all windows, not just long ones.
  */
 export function leaderboardGrainForWindow(windowHours: number): "1h" | "1d" {
   return windowHours <= 168 ? "1h" : "1d";

@@ -97,7 +97,9 @@ export async function runSendHeavyRollups(db: DbClient): Promise<void> {
 
 /**
  * Geo-blended leaderboard precompute from send_rollups. `region` → `geo` via the
- * inline GEO_REGION_MAP relation (same as the read board).
+ * inline GEO_REGION_MAP relation (same as the read board). Only the buckets the
+ * fold above just rebuilt: older ones can't have changed, and rewriting the
+ * whole history every tick was most of the database's row updates.
  */
 export async function runSendLeaderboard(db: DbClient): Promise<void> {
   const grm = sql.raw(geoRegionValuesSql());
@@ -122,6 +124,7 @@ export async function runSendLeaderboard(db: DbClient): Promise<void> {
       JOIN ${grm}
         ON grm.worker_provider = r.worker_provider AND grm.region = r.region
       WHERE r.grain = ${grain}
+        AND r.window_start >= ${sql.raw(REBUILD_FLOOR[grain])}
       GROUP BY r.grain, grm.geo, r.worker_provider, r.send_target, r.scenario,
                r.methodology_version, r.window_start
       ON CONFLICT (grain, geo, worker_provider, send_target, scenario, methodology_version, window_start)

@@ -28,6 +28,14 @@ DB schema, infra, and fixes. Methodology and scoring behavior is documented in
   samples were missing from every board. The 5-minute rollup and the hourly send
   rollup start on a bucket boundary, so their last pass no longer replaces a full
   bucket with part of its samples. History isn't backfilled.
+- **Less database load.** The daily aggregates are rebuilt about every 30 minutes
+  instead of every 5, with one final pass per day after midnight UTC
+  (`DailyRebuildSchedule`). Views over 7 days can lag by up to ~35 minutes. The
+  send leaderboard only rewrites the buckets that were just rebuilt, instead of
+  its whole history, and the send rollup jobs can no longer overlap themselves.
+- Deploy: no migration. Web auto-deploys on merge; then the generator
+  (`SENDS_ENABLED=true`), then the workers with `SKIP_TSW=1`. Don't reseed
+  `rpcbench/env` without `TRITON_URL` until the AWS workers are on this version.
 
 ## 1.2.2 — 2026-08-31
 

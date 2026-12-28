@@ -175,7 +175,7 @@ export interface AggregateByMethodOpts {
 
 /**
  * Leaderboard aggregates per geo, read off the precompute (leaderboard_agg,
- * grain '1h'/'1d', refreshed every 5 min by the rollup tick — reading raw
+ * grain '1h'/'1d', refreshed every ~5/~30 min by the generator — reading raw
  * `samples` would scan the multi-million-row current-day partition): one query
  * per geo returning the full RowAgg (incl. failure_breakdown) for EVERY
  * requested method, keyed by method, so Balanced (45 methods × 6 geos) is 6
