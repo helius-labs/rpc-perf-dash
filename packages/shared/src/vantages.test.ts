@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { isBlockedVantage } from "./vantages.js";
 import { GEO_REGION_MAP } from "./types.js";
 
-test("blocks the unreachable TeraSwitch box, not the rest of Tokyo or TeraSwitch", () => {
+test("blocks only the listed vantage, not the rest of Tokyo or TeraSwitch", () => {
   assert.equal(isBlockedVantage("teraswitch", "tokyo"), true);
   assert.equal(isBlockedVantage("teraswitch", "ams"), false);
   assert.equal(isBlockedVantage("aws", "ap-northeast-1"), false);

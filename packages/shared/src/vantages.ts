@@ -1,12 +1,10 @@
 /**
- * Vantages that must not receive work, even while their worker still
- * heartbeats. The generator fans challenges out to whatever has heartbeated
- * recently, so a box we can no longer log in to (to fix its keys, redeploy or
- * stop it) keeps getting work until it is listed here.
+ * Vantages taken out of rotation. The generator fans challenges out to whatever
+ * has heartbeated recently, so a vantage listed here stops getting work even
+ * while its worker is still running. Its heartbeats are hidden on the dashboard.
  *
- * This only stops dispatch and hides the vantage's heartbeats on the dashboard.
- * It does NOT revoke the box's credentials — do that separately (wipe the box
- * or rotate the worker secrets).
+ * This only affects dispatch and display. See docs/operations.md § Taking a
+ * vantage out of rotation for the full steps.
  */
 export interface VantageKey {
   worker_provider: string;
@@ -14,8 +12,6 @@ export interface VantageKey {
 }
 
 export const BLOCKED_VANTAGES: readonly VantageKey[] = [
-  // Unreachable since 2026-11: runs an old build whose Chainstack key returns
-  // 401 on every request, which counted against Chainstack's reliability.
   { worker_provider: "teraswitch", region: "tokyo" },
 ];
 

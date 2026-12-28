@@ -244,19 +244,16 @@ change**. The env var already exists; you're only changing its value. `.env` (+
 3. AWS: `aws logs tail RpcBenchWorker*-<region>` for crash loops.
 4. TSW: `ssh ubuntu@<box> 'journalctl -u rpc-bench-worker -n 100'`.
 
-### Taking a vantage out of rotation when you can't reach the box
-The generator sends work to every vantage with a recent heartbeat, so a box nobody
-can log in to keeps sampling with whatever build and keys it has.
+### Taking a vantage out of rotation
+The generator sends work to every vantage with a recent heartbeat. To retire one
+without waiting for its worker to stop:
 
 1. Add it to `BLOCKED_VANTAGES` in `packages/shared/src/vantages.ts`. It stops getting
    challenges, honeypots and sends, and its heartbeats are hidden on the dashboard.
 2. Deploy the generator (dispatch) and the web app (display).
-3. Leave its host out of worker deploys: `SKIP_TSW=1` when no TeraSwitch box is reachable.
-4. The blocklist does **not** revoke access. The box still holds its secrets, so have the
-   host wiped or rotate the worker credentials.
-
-Currently blocked: `teraswitch/tokyo` (since 2026-12-28; its Chainstack key returned 401 on
-every request).
+3. Leave its host out of worker deploys (`SKIP_TSW=1` skips all TeraSwitch hosts).
+4. Decommission the host as usual, including its credentials. The blocklist only
+   affects dispatch and display.
 
 ### CDK CloudFormation stuck `UPDATE_IN_PROGRESS`
 `aws cloudformation describe-stack-events ...` shows what step. Usually waiting for ECS task drain (~3–5 min). If `UPDATE_ROLLBACK_IN_PROGRESS`, the deploy failed — check ECS service events for the rollback reason.

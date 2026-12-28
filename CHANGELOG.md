@@ -31,7 +31,7 @@ DB schema, infra, and fixes. Methodology and scoring behavior is documented in
   editing the template makes CloudFormation overwrite `rpcbench/env` with
   placeholders.
 - **`BLOCKED_VANTAGES`** (`packages/shared/src/vantages.ts`): vantages that get no
-  work even while they heartbeat. Blocks the unreachable TeraSwitch Tokyo box.
+  work even while they heartbeat. TeraSwitch Tokyo is retired.
 - **Fixes.** Cloudflare's Dallas PoP (`dfw`) maps to North America East; its
   samples were missing from every board. The 5-minute rollup and the hourly send
   rollup start on a bucket boundary, so their last pass no longer replaces a full
