@@ -5,6 +5,14 @@ Product releases for the RPC Benchmark Dashboard, following
 DB schema, infra, and fixes. Methodology and scoring behavior is documented in
 [`docs/methodology.md`](docs/methodology.md).
 
+## 1.3.1 — 2026-12-28
+
+- **Generator no longer restarts every 30-60 minutes.** postgres.js closes each
+  connection after a random 30-60 minutes by default. That dropped the leader's
+  advisory lock, so the generator exited and the standby took over, about 50
+  times a day, each time rebuilding two days of daily aggregates. Direct
+  connections now stay open. Deploy: generator only, no migration.
+
 ## 1.3.0 — 2026-12-28
 
 - **Triton retired from the read and send boards.** We no longer have access to
