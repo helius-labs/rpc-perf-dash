@@ -6,7 +6,7 @@
  * records submit latency and, on throw, classifies the row `submit_error`.
  *
  * Every target speaks plain JSON-RPC `sendTransaction` on the provider's
- * standard read endpoint — one adapter (`JsonRpcSendTarget`) covers all five.
+ * standard read endpoint — one adapter (`JsonRpcSendTarget`) covers them all.
  */
 
 import type { SendTargetConfig, SendTargetId, SendTip } from "@rpcbench/shared";

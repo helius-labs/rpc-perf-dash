@@ -2,8 +2,7 @@
  * getTransactionsForAddress method handlers.
  *
  * Custom (non-standard) address-history method, served compatibly by Helius,
- * Alchemy and Quicknode. Chainstack doesn't serve it and Triton dropped it
- * (-32601, still true on a 2026-08-31 re-probe) — see the
+ * Alchemy and Quicknode. Chainstack doesn't serve it (-32601) — see the
  * `unsupported_methods` comments in packages/shared/src/providers.ts.
  * Quicknode's variant was non-comparable (bare array, always-full details,
  * slot filter ignored) until Aug 2026; re-verified 2026-08-31 as byte-equal

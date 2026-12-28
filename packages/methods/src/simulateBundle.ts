@@ -1,15 +1,15 @@
 /**
  * simulateBundle — Archetype F (simulation, byte-equal). Jito extension.
  *
- * NOT served by Quicknode (declared unsupported in providers.ts) → 3-voter
- * panel (Helius, Triton, Alchemy). Simulates a one-transaction bundle (the same
+ * NOT served by Quicknode or Chainstack (declared unsupported in providers.ts)
+ * → 2-voter panel (Helius, Alchemy): both must answer and match. Simulates a one-transaction bundle (the same
  * Memo tx as simulateTransaction). simulateBundle's config flags vary by
  * provider; we request `skipSigVerify` + `replaceRecentBlockhash` and build the
  * tx with a fresh blockhash + funded fee payer so it validates either way.
  * Project `{ summary, perTx:[{ err, unitsConsumed }] }` → byte-equal.
  *
  * ⚠️ The exact config-flag names / blockhash handling are provider-sensitive
- * and MUST be validated live against the 3 supporting providers before relying
+ * and MUST be validated live against the supporting providers before relying
  * on the correctness number.
  */
 

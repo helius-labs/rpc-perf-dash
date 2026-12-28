@@ -5,6 +5,38 @@ Product releases for the RPC Benchmark Dashboard, following
 DB schema, infra, and fixes. Methodology and scoring behavior is documented in
 [`docs/methodology.md`](docs/methodology.md).
 
+## 1.3.0 — 2026-12-28
+
+- **Triton retired from the read and send boards.** We no longer have access to
+  an endpoint: every retained request (since 2026-11-28) returned HTTP 403. The
+  registry row stays with `benchmarked: false` so the generator's provider seed
+  clears the DB flag. The panel is now Helius, Alchemy, Quicknode, Chainstack.
+- Consensus floors move on three methods. `simulateBundle` goes to
+  `{ minGroup: 2, minVoters: 2 }` (Helius, Alchemy; it could never reach three
+  answers before). `getStakeMinimumDelegation` and `getTokenLargestAccounts` go
+  to `{ minGroup: 2, minVoters: 3 }`.
+- `METHODOLOGY_VERSION` stays at **4**. Removing a provider normally bumps it;
+  this one cast no votes in retained history, so a bump would have emptied every
+  board without changing what the other methods measure.
+- `TRITON_URL` is gone from the worker secret lists. The next `terraform apply`
+  deletes that GCP secret. It stays in the CDK secret template on purpose:
+  editing the template makes CloudFormation overwrite `rpcbench/env` with
+  placeholders.
+- **`BLOCKED_VANTAGES`** (`packages/shared/src/vantages.ts`): vantages that get no
+  work even while they heartbeat. Blocks the unreachable TeraSwitch Tokyo box.
+- **Fixes.** Cloudflare's Dallas PoP (`dfw`) maps to North America East; its
+  samples were missing from every board. The 5-minute rollup and the hourly send
+  rollup start on a bucket boundary, so their last pass no longer replaces a full
+  bucket with part of its samples. History isn't backfilled.
+- **Less database load.** The daily aggregates are rebuilt about every 30 minutes
+  instead of every 5, with one final pass per day after midnight UTC
+  (`DailyRebuildSchedule`). Views over 7 days can lag by up to ~35 minutes. The
+  send leaderboard only rewrites the buckets that were just rebuilt, instead of
+  its whole history, and the send rollup jobs can no longer overlap themselves.
+- Deploy: no migration. Web auto-deploys on merge; then the generator
+  (`SENDS_ENABLED=true`), then the workers with `SKIP_TSW=1`. Don't reseed
+  `rpcbench/env` without `TRITON_URL` until the AWS workers are on this version.
+
 ## 1.2.2 — 2026-08-31
 
 - **Quicknode votes on `getTransactionsForAddress` again.** Its variant had

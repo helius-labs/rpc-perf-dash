@@ -34,6 +34,7 @@ import {
 } from "./statusTimeline.js";
 import { runSendTick } from "./send/tick.js";
 import { runConfirmPoll, heartbeatConfirm } from "./send/confirm.js";
+import { DailyRebuildSchedule } from "./dailyRebuild.js";
 import { runSendRollup5m, runSendHeavyRollups, runSendLeaderboard } from "./send-rollup.js";
 import {
   KeyRegistry,
@@ -47,7 +48,7 @@ import {
   heartbeatHarvest,
   createSolanaRpc,
 } from "@rpcbench/send";
-import { SEND_TARGET_CONFIGS, VANTAGE_SAMPLE_SIZE, type Scenario } from "@rpcbench/shared";
+import { SEND_TARGET_CONFIGS, VANTAGE_SAMPLE_SIZE, isBlockedVantage, type Scenario } from "@rpcbench/shared";
 import { ensureProvidersSeeded } from "./seed-providers.js";
 import {
   ROLLUP_INTERVAL_MS,
@@ -160,7 +161,8 @@ function recordDerivationSuccess(method: Method, bucket: string): void {
  * egress_path) triples we fan challenges out to is whatever has heartbeated
  * in the last VANTAGE_FRESHNESS_S seconds — no hardcoded list. New vantages
  * bootstrap by deploying their worker; old ones drop out when they stop
- * heartbeating.
+ * heartbeating. The one exception is BLOCKED_VANTAGES (shared/vantages.ts):
+ * boxes that still heartbeat but must not get work.
  *
  * Cached for the duration of a tick (refreshed at the start of each tick
  * loop iteration) so all per-combo fanouts in one tick agree on the same
@@ -177,11 +179,13 @@ async function refreshActiveVantages(db: ReturnType<typeof createDb>): Promise<v
     WHERE beat_at > now() - (${VANTAGE_FRESHNESS_S}::int || ' seconds')::interval
   `,
   );
-  _activeVantages = rows.map((r) => ({
-    worker_provider: r.worker_provider,
-    region: r.region,
-    egress_path: r.egress_path,
-  }));
+  _activeVantages = rows
+    .filter((r) => !isBlockedVantage(r.worker_provider, r.region))
+    .map((r) => ({
+      worker_provider: r.worker_provider,
+      region: r.region,
+      egress_path: r.egress_path,
+    }));
 }
 const HEARTBEAT_INTERVAL_MS = 5_000;
 const PARTITION_CRON_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -943,6 +947,7 @@ async function main() {
   // Heavy rollup — own 5-min interval + own overlap guard. Folds rollups grain='1h'/'1d',
   // prunes, and refreshes eligibility. Safe to overrun: it only defers itself,
   // never the fast rollup5m above (and writes disjoint targets from it).
+  const rollupDaily = new DailyRebuildSchedule();
   let heavyRollupInFlight = false;
   const runHeavyRollup = (label: string) => {
     if (heavyRollupInFlight) {
@@ -950,7 +955,7 @@ async function main() {
       return;
     }
     heavyRollupInFlight = true;
-    runHeavyRollups(db)
+    runHeavyRollups(db, rollupDaily)
       .catch((err) => console.error(label, err))
       .finally(() => {
         heavyRollupInFlight = false;
@@ -964,6 +969,7 @@ async function main() {
   // from the rollup tick so the heavy GROUPING SETS / win-ranking CTEs can run
   // long without starving rollup5m. Writes disjoint tables from the rollup
   // tick, so the two are safe to run concurrently.
+  const leaderboardDaily = new DailyRebuildSchedule();
   let lbInFlight = false;
   const runLeaderboard = (label: string) => {
     if (lbInFlight) {
@@ -971,7 +977,7 @@ async function main() {
       return;
     }
     lbInFlight = true;
-    runLeaderboardPrecompute(db)
+    runLeaderboardPrecompute(db, leaderboardDaily)
       .catch((err) => console.error(label, err))
       .finally(() => {
         lbInFlight = false;
@@ -1197,14 +1203,28 @@ async function main() {
         });
     }, confirmPollMs);
 
-    // Send rollups — separate intervals (never chained onto the read tail).
+    // Send rollups — separate intervals (never chained onto the read tail), each
+    // with its own overlap guard so a slow run can't stack a second one on top.
+    let sendRollup5mInFlight = false;
     setInterval(() => {
-      runSendRollup5m(db).catch((err) => console.error("[send/rollup5m]", (err as Error).message));
+      if (sendRollup5mInFlight) return;
+      sendRollup5mInFlight = true;
+      runSendRollup5m(db)
+        .catch((err) => console.error("[send/rollup5m]", (err as Error).message))
+        .finally(() => {
+          sendRollup5mInFlight = false;
+        });
     }, ROLLUP_INTERVAL_MS);
+    let sendHeavyInFlight = false;
     setInterval(() => {
+      if (sendHeavyInFlight) return;
+      sendHeavyInFlight = true;
       runSendHeavyRollups(db)
         .then(() => runSendLeaderboard(db))
-        .catch((err) => console.error("[send/rollup-heavy]", (err as Error).message));
+        .catch((err) => console.error("[send/rollup-heavy]", (err as Error).message))
+        .finally(() => {
+          sendHeavyInFlight = false;
+        });
     }, ROLLUP_INTERVAL_MS);
   } else {
     console.log("[send] disabled (set SENDS_ENABLED=true to enable)");

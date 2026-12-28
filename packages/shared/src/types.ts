@@ -61,7 +61,7 @@ export type Method =
   // Hybrid value (value-majority byte-equal + freshness liveness fallback):
   | "getFeeForMessage"
   // Custom indexer-backed address-history method (Helius/Alchemy/Quicknode;
-  // Triton dropped it and Chainstack never served it → 3-voter panel).
+  // Chainstack never served it → 3-voter panel).
   // Slot-pinned challenges, strict byte-equal — Archetype A:
   | "getTransactionsForAddress";
 
@@ -197,6 +197,7 @@ export const GEO_REGION_MAP: Record<string, Record<string, GeoRegion>> = {
     ord: "na-east", // Chicago
     atl: "na-east", // Atlanta
     mia: "na-east", // Miami
+    dfw: "na-east", // Dallas
     yyz: "na-east", // Toronto
     yul: "na-east", // Montreal
     // North America West
@@ -305,8 +306,8 @@ export function rollupSourceForWindow(
  * Map a window to the LEADERBOARD precompute grain (≤7d → '1h', >7d → '1d'). All
  * four precompute tables (leaderboard_agg / leaderboard_challenges /
  * leaderboard_failures / latency_histogram) are single merged tables
- * discriminated by this grain; the precompute is refreshed every 5 min, so it
- * serves all windows, not just long ones.
+ * discriminated by this grain; '1h' is refreshed every 5 min and '1d' about
+ * every 30, so it serves all windows, not just long ones.
  */
 export function leaderboardGrainForWindow(windowHours: number): "1h" | "1d" {
   return windowHours <= 168 ? "1h" : "1d";
@@ -467,12 +468,11 @@ export type SwapDirection = "forward" | "reverse";
  * provider's standard endpoint (no tips, no relays, no premium send paths) — an
  * apples-to-apples landing comparison.
  */
-export type SendTargetId = "helius" | "alchemy" | "triton" | "quicknode" | "chainstack";
+export type SendTargetId = "helius" | "alchemy" | "quicknode" | "chainstack";
 
 export const SEND_TARGET_IDS: readonly SendTargetId[] = [
   "helius",
   "alchemy",
-  "triton",
   "quicknode",
   "chainstack",
 ];

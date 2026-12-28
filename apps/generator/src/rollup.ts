@@ -8,7 +8,8 @@
  * Cadence:
  *   - rollups_5m + partition maintenance + eligibility refresh: every 5 min
  *   - rollups grain='1h': every 5 min (cheap because of upsert)
- *   - rollups grain='1d': every 5 min (same)
+ *   - grain='1d' (rollups + leaderboard): today about every 30 min, yesterday
+ *     once more after midnight UTC (see dailyRebuild.ts)
  *
  * All run inside an advisory lock via the generator-leader path, so a hot
  * standby never double-writes.
@@ -17,6 +18,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { type DbClient, executeRows } from "@rpcbench/db";
 import { GEO_REGION_MAP, LATENCY_HIST } from "@rpcbench/shared";
+import type { DailyRebuildSchedule } from "./dailyRebuild.js";
 
 // Eligibility thresholds. TEST_MODE=1 loosens them so a fresh local run
 // produces a renderable leaderboard within minutes instead of 24h. Never
@@ -198,7 +200,10 @@ async function rollup5m(db: DbClient): Promise<void> {
   await rollupTier(db, {
     table: "rollups_5m",
     windowStart: sql`date_trunc('hour', started_at) + floor(extract(minute from started_at) / 5) * interval '5 min'`,
-    timeFilter: sql`started_at >= now() - interval '15 min' AND started_at < date_trunc('minute', now())`,
+    // The floor must sit on a 5-min boundary. A bare `now() - 15 min` starts
+    // mid-bucket, so the last pass over each bucket would overwrite its full
+    // counts with only the tail of its samples.
+    timeFilter: sql`started_at >= date_bin('5 minutes', now() - interval '15 min', timestamptz '2000-01-01') AND started_at < date_trunc('minute', now())`,
   });
 }
 
@@ -217,8 +222,8 @@ export async function rollup1d(db: DbClient, lookback = "1 day"): Promise<void> 
     table: "rollups",
     grain: "1d",
     windowStart: sql`date_trunc('day', started_at)`,
-    // Re-fold only the current incomplete day + the just-closed day (lookback
-    // "1 day" → floor = start of yesterday). Closed days never change beyond the
+    // Never reaches past the just-closed day (lookback "1 day" → floor = start
+    // of yesterday; the scheduled runs mostly pass "0 days" = today only). Closed days never change beyond the
     // <2-min late-writer window, so re-scanning more is wasted work; the old
     // "2 days" floor actually spanned 3 calendar days of raw samples every tick.
     // ON CONFLICT DO UPDATE keeps both live buckets fresh.
@@ -786,15 +791,19 @@ export async function runRollup5m(db: DbClient): Promise<void> {
  * windows (rollups grain='1h'/'1d'), prunes rollups_5m, and refreshes
  * eligibility. Safe
  * to overrun: it only defers itself, never the fast rollup5m above.
+ *
+ * `daily` limits how often the 1d grain is rebuilt; without it, every call
+ * rebuilds yesterday + today (what the one-shot benchmark wants).
  */
-export async function runHeavyRollups(db: DbClient): Promise<void> {
+export async function runHeavyRollups(db: DbClient, daily?: DailyRebuildSchedule): Promise<void> {
   if (isTestMode() && !testModeWarned) {
     console.warn("[rollup] TEST_MODE=1 — eligibility gates loosened (NEVER use in prod)");
     testModeWarned = true;
   }
   await ensureWilsonFunction(db);
   await rollup1h(db);
-  await rollup1d(db);
+  if (daily) await daily.run((lookback) => rollup1d(db, lookback));
+  else await rollup1d(db);
   await pruneOldRollups5m(db);
   await pruneOldRollups1h1d(db);
   await refreshEligibility(db);
@@ -814,7 +823,7 @@ export async function runRollupTick(db: DbClient): Promise<void> {
 
 /**
  * Leaderboard precompute (long-window perf), decoupled from `runRollupTick`.
- * Seeds the geo map, then recomputes the trailing 2h (hourly) / 1d (daily) of
+ * Seeds the geo map, then recomputes the trailing 2h (hourly) / up to 1d (daily) of
  * the (geo, infra, provider, ...) aggregates + win-counts the >24h leaderboard
  * reads. Older buckets persist from earlier runs / backfill.
  *
@@ -824,10 +833,14 @@ export async function runRollupTick(db: DbClient): Promise<void> {
  * geoRegionValuesSql); shares no write target with the fast tick, so concurrent
  * execution is safe.
  */
-export async function runLeaderboardPrecompute(db: DbClient): Promise<void> {
+export async function runLeaderboardPrecompute(
+  db: DbClient,
+  daily?: DailyRebuildSchedule,
+): Promise<void> {
   await rollupLeaderboard(db, "1h", "hour", "2 hours");
-  // "1 day" = current + just-closed day only (was "2 days" → 3 calendar days of
-  // raw samples re-scanned every 5 min — the heaviest of the OOM offenders).
-  await rollupLeaderboard(db, "1d", "day", "1 day");
+  // "1 day" = current + just-closed day, the most a daily build ever re-reads.
+  // `daily` decides when it runs and whether yesterday is included.
+  if (daily) await daily.run((lookback) => rollupLeaderboard(db, "1d", "day", lookback));
+  else await rollupLeaderboard(db, "1d", "day", "1 day");
   await pruneLeaderboard(db);
 }

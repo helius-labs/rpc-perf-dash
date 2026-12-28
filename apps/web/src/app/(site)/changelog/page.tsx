@@ -37,6 +37,12 @@ const TAG_COLORS = {
 
 const ENTRIES: Entry[] = [
   {
+    date: "2026-12-28",
+    tag: "providers",
+    title: "Triton retired from the benchmark",
+    body: "We no longer have access to a Triton endpoint: every request since at least 2026-11-28 returned HTTP 403, so it never had a valid result to score. It's removed from the read and send boards, leaving four providers: Helius, Alchemy, Quicknode, Chainstack. Three methods change rule. simulateBundle goes to 2 voters (Helius, Alchemy) as a pairwise agreement check with no tie-breaker; it had been undecidable, because it needed three answers and could only get two. getStakeMinimumDelegation and getTokenLargestAccounts go to 3 voters, where a 2-1 split is now decided. METHODOLOGY_VERSION stays at 4 so history is preserved: Triton wasn't casting votes, so the other methods are unaffected. Read a step in those three methods' correctness as a rule change, not a provider regression.",
+  },
+  {
     date: "2026-08-31",
     tag: "providers",
     title: "Quicknode rejoins the getTransactionsForAddress panel",

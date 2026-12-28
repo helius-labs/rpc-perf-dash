@@ -88,7 +88,7 @@ function preflight(): { results: CheckResult[]; fatal: boolean } {
     label: "Benchmarked providers",
     detail:
       configured.length === 0
-        ? "no provider endpoints set (HELIUS_URL / TRITON_URL / ALCHEMY_URL / QUICKNODE_URL / …)"
+        ? "no provider endpoints set (HELIUS_URL / ALCHEMY_URL / QUICKNODE_URL / …)"
         : configured.length < MIN_CONSENSUS_VOTERS
           ? `${configured.length} configured (${names}) — need ≥${MIN_CONSENSUS_VOTERS} for correctness/consensus; latency still works`
           : `${configured.length} configured (${names})`,

@@ -26,7 +26,7 @@ import type { Method } from "@rpcbench/shared";
 import { buildSampleRows, cappedRaw, type BuildSampleRowsInput } from "./record.js";
 import type { ProviderCallResult, SingleResult } from "./fanout.js";
 
-const PANEL = ["helius", "triton", "alchemy", "quicknode"] as const;
+const PANEL = ["helius", "chainstack", "alchemy", "quicknode"] as const;
 
 function ok(body: string): SingleResult {
   return { latency_ms: 10, status: "ok", http_status: 200, error_code: null, body, timeout_ms: 5000 };
@@ -105,8 +105,8 @@ function runPanel(
 }
 
 // The three panel members that agree share value 1000 @ slot 100.
-const AGREE = { triton: balanceBody(100, 1000), alchemy: balanceBody(100, 1000), quicknode: balanceBody(100, 1000) };
-const AGREE_TIPS = { helius: 100n, triton: 100n, alchemy: 100n, quicknode: 100n };
+const AGREE = { chainstack: balanceBody(100, 1000), alchemy: balanceBody(100, 1000), quicknode: balanceBody(100, 1000) };
+const AGREE_TIPS = { helius: 100n, chainstack: 100n, alchemy: 100n, quicknode: 100n };
 
 /** `runPanel` with honeypot wiring — the caller supplies the pre-seeded
  *  reference hash that the honeypot classifier scores against. */
@@ -205,7 +205,7 @@ test("Fix 1: divergent value at a NEWER slot → freshness_ahead (no-fault, excl
   assert.equal(rows.helius!.correctness, "ambiguous");
   assert.equal(rows.helius!.exclusion_reason, "freshness_ahead");
   // The agreeing majority stays correct.
-  assert.equal(rows.triton!.correctness, "correct");
+  assert.equal(rows.chainstack!.correctness, "correct");
   assert.equal(rows.alchemy!.exclusion_reason, null);
 });
 
@@ -237,21 +237,21 @@ test("Fix 2: BorshIoError legacy vs unit form → dissenter now agrees (correct)
   const legacy = { InstructionError: [4, { BorshIoError: "Unknown" }] };
   const bodies = {
     helius: blockBody(legacy),
-    triton: blockBody(unit),
+    chainstack: blockBody(unit),
     alchemy: blockBody(unit),
     quicknode: blockBody(unit),
   };
   const rows = run("getBlock", "last_hour__low", bodies, AGREE_TIPS);
   // Post-normalization all four hash equal → helius is in the majority, not a dissenter.
   assert.equal(rows.helius!.correctness, "correct");
-  assert.equal(rows.triton!.correctness, "correct");
+  assert.equal(rows.chainstack!.correctness, "correct");
 });
 
 test("control: without normalization a REAL err difference stays incorrect", () => {
   // A genuinely different error (not BorshIoError) must still be caught.
   const bodies = {
     helius: blockBody({ InstructionError: [4, { Custom: 42 }] }),
-    triton: blockBody({ InstructionError: [4, { Custom: 1 }] }),
+    chainstack: blockBody({ InstructionError: [4, { Custom: 1 }] }),
     alchemy: blockBody({ InstructionError: [4, { Custom: 1 }] }),
     quicknode: blockBody({ InstructionError: [4, { Custom: 1 }] }),
   };
@@ -262,7 +262,7 @@ test("control: without normalization a REAL err difference stays incorrect", () 
 // ── Reduced-panel consensus (getTransactionsForAddress) ────────────────
 
 const GTFA_SIGS_BUCKET = getTransactionsForAddress.GTFA_SIGS_BUCKET;
-const GTFA_PANEL = ["helius", "triton", "alchemy", "quicknode", "chainstack"] as const;
+const GTFA_PANEL = ["helius", "alchemy", "quicknode", "chainstack"] as const;
 const GTFA_TIPS = Object.fromEntries(GTFA_PANEL.map((id) => [id, 100n]));
 
 /** Signatures-mode gTFA body — `data` entries plus the dropped cursor. */
@@ -291,9 +291,7 @@ test("gTFA: the 3 voters agreeing → all correct", () => {
     alchemy: GTFA_ANSWER,
     // Quicknode's variant became comparable in Aug 2026 — it votes again.
     quicknode: GTFA_ANSWER,
-    // Triton dropped the method; Chainstack never served it. Both are
-    // declared unsupported.
-    triton: methodNotFoundBody(),
+    // Chainstack never served it — declared unsupported.
     chainstack: methodNotFoundBody(),
   }, GTFA_TIPS);
 
@@ -303,19 +301,16 @@ test("gTFA: the 3 voters agreeing → all correct", () => {
   }
 });
 
-test("gTFA: Triton's -32601 is tier_method_unsupported, not a correctness failure", () => {
+test("gTFA: Chainstack's -32601 is tier_method_unsupported, not a correctness failure", () => {
   const rows = runPanel(GTFA_PANEL, "getTransactionsForAddress", GTFA_SIGS_BUCKET, {
     helius: GTFA_ANSWER,
     alchemy: GTFA_ANSWER,
-    triton: methodNotFoundBody(),
     quicknode: GTFA_ANSWER,
     chainstack: methodNotFoundBody(),
   }, GTFA_TIPS);
 
-  for (const id of ["triton", "chainstack"]) {
-    assert.equal(rows[id]!.correctness, "ambiguous", id);
-    assert.equal(rows[id]!.exclusion_reason, "tier_method_unsupported", id);
-  }
+  assert.equal(rows.chainstack!.correctness, "ambiguous");
+  assert.equal(rows.chainstack!.exclusion_reason, "tier_method_unsupported");
 });
 
 test("gTFA: a 2-1 split is decided and the deviator attributed (minGroup=2)", () => {
@@ -323,7 +318,6 @@ test("gTFA: a 2-1 split is decided and the deviator attributed (minGroup=2)", ()
     helius: GTFA_ANSWER,
     quicknode: GTFA_ANSWER,
     alchemy: gtfaBody([{ signature: "sigA", slot: 90 }]),
-    triton: methodNotFoundBody(),
     chainstack: methodNotFoundBody(),
   }, GTFA_TIPS);
 
@@ -339,7 +333,6 @@ test("gTFA: a three-way split → no_consensus for all (largest group is 1)", ()
     helius: GTFA_ANSWER,
     alchemy: gtfaBody([{ signature: "sigA", slot: 90 }]),
     quicknode: gtfaBody([{ signature: "sigB", slot: 91 }]),
-    triton: methodNotFoundBody(),
     chainstack: methodNotFoundBody(),
   }, GTFA_TIPS);
 
@@ -354,7 +347,7 @@ test("gTFA: one voter timing out → no_consensus (minVoters=3, all three must a
     const s: SingleResult =
       id === "alchemy"
         ? { latency_ms: 5000, status: "timeout", http_status: null, error_code: "timeout", body: null, timeout_ms: 5000 }
-        : ok(id === "triton" || id === "chainstack" ? methodNotFoundBody() : GTFA_ANSWER);
+        : ok(id === "chainstack" ? methodNotFoundBody() : GTFA_ANSWER);
     return { provider_id: id, endpoint_used: `https://${id}`, cold: s, warm: s };
   });
   const { rows } = buildSampleRows({

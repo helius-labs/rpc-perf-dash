@@ -9,7 +9,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decideConsensus, type Voter } from "./consensus.js";
-import { PROVIDERS, consensusFloorsForMethod, isTierUnsupported, structuralPanelSize } from "./providers.js";
+import {
+  BENCHMARKED_PROVIDERS,
+  PROVIDERS,
+  SEND_TARGET_CONFIGS,
+  consensusFloorsForMethod,
+  isTierUnsupported,
+  structuralPanelSize,
+} from "./providers.js";
+import { SEND_TARGET_IDS } from "./types.js";
 import { EMITTED_METHODS } from "./types.js";
 import { score, DEFAULT_WEIGHTS, type ProviderMetrics } from "./scoring.js";
 
@@ -111,7 +119,7 @@ test("n=1 with minVoters=2 → ambiguous (a lone voter never decides)", () => {
 // methodology page's `voters` line need a paired update.
 
 test("full-panel method → default floors (3/3)", () => {
-  assert.equal(structuralPanelSize("getTransaction"), 5);
+  assert.equal(structuralPanelSize("getTransaction"), 4);
   assert.deepEqual(consensusFloorsForMethod("getTransaction"), { minGroup: 3, minVoters: 3 });
 });
 
@@ -120,27 +128,33 @@ test("bucket-scoped tier exclusion: Alchemy out of Token-2022 gPA only", () => {
   assert.equal(isTierUnsupported(alchemy, "getProgramAccounts", "t22__by_mint__small"), true);
   assert.equal(isTierUnsupported(alchemy, "getProgramAccounts", "spl__by_mint__small"), false);
   assert.equal(isTierUnsupported(alchemy, "getStakeMinimumDelegation", "any"), true);
-  // Panel stays method-level: gPA keeps the 5-voter floors, which the 4-voter
-  // t22 buckets share anyway.
+  // Panel stays method-level: gPA keeps the 3/3 floors, so the 3 voters left on
+  // t22 buckets must be unanimous.
   assert.deepEqual(consensusFloorsForMethod("getProgramAccounts"), { minGroup: 3, minVoters: 3 });
 });
 
-test("4-voter method → default floors (3/3)", () => {
-  assert.equal(structuralPanelSize("getStakeMinimumDelegation"), 4);
-  assert.deepEqual(consensusFloorsForMethod("getStakeMinimumDelegation"), {
-    minGroup: 3,
-    minVoters: 3,
-  });
+test("3-voter methods → minGroup relaxed to 2, all three must answer", () => {
+  for (const m of ["getStakeMinimumDelegation", "getTokenLargestAccounts"] as const) {
+    assert.equal(structuralPanelSize(m), 3, m);
+    assert.deepEqual(consensusFloorsForMethod(m), { minGroup: 2, minVoters: 3 }, m);
+  }
 });
 
-test("3-voter method → minGroup relaxed to 2, all three must answer", () => {
-  assert.equal(structuralPanelSize("simulateBundle"), 3);
-  assert.deepEqual(consensusFloorsForMethod("simulateBundle"), { minGroup: 2, minVoters: 3 });
+test("2-voter method → pairwise agreement: both must answer and match", () => {
+  assert.equal(structuralPanelSize("simulateBundle"), 2);
+  assert.deepEqual(consensusFloorsForMethod("simulateBundle"), { minGroup: 2, minVoters: 2 });
+});
+
+test("Triton is retired: known to the registry, but not a voter or send target", () => {
+  assert.equal(PROVIDERS.find((p) => p.id === "triton")?.benchmarked, false);
+  assert.ok(!BENCHMARKED_PROVIDERS.some((p) => p.id === "triton"));
+  assert.ok(!SEND_TARGET_CONFIGS.some((c) => (c.name as string) === "triton"));
+  assert.deepEqual(SEND_TARGET_CONFIGS.map((c) => c.name).sort(), [...SEND_TARGET_IDS].sort());
 });
 
 // Quicknode's variant became byte-comparable in Aug 2026 (verified 2026-08-31),
-// restoring this to a 3-voter panel: Helius, Alchemy, Quicknode. Triton
-// (-32601) and Chainstack (never served it) stay unsupported.
+// restoring this to a 3-voter panel: Helius, Alchemy, Quicknode. Chainstack
+// never served it and stays unsupported.
 test("getTransactionsForAddress is a 3-voter panel again", () => {
   assert.equal(structuralPanelSize("getTransactionsForAddress"), 3);
   assert.deepEqual(consensusFloorsForMethod("getTransactionsForAddress"), {

@@ -29,6 +29,7 @@ import {
   type ScoringWeights,
 } from "@rpcbench/shared/scoring";
 import { db } from "@/lib/db";
+import { andNotBlocked } from "@/lib/vantageSql";
 import {
   buildOverallLeaderRows,
   buildPresetLeaderRows,
@@ -72,7 +73,7 @@ async function fetchActiveGeosImpl(): Promise<GeoRegion[]> {
   const rows = (await db().execute(sql`
     SELECT DISTINCT worker_provider, region
     FROM worker_heartbeat
-    WHERE beat_at > now() - interval '5 minutes'
+    WHERE beat_at > now() - interval '5 minutes' ${andNotBlocked()}
   `)) as unknown as Array<{ worker_provider: string; region: string }>;
   const found = new Set<GeoRegion>();
   for (const r of rows) {
@@ -94,7 +95,7 @@ async function fetchActiveProvidersImpl(): Promise<string[]> {
   const rows = (await db().execute(sql`
     SELECT DISTINCT worker_provider
     FROM worker_heartbeat
-    WHERE beat_at > now() - interval '5 minutes'
+    WHERE beat_at > now() - interval '5 minutes' ${andNotBlocked()}
     ORDER BY worker_provider
   `)) as unknown as Array<{ worker_provider: string }>;
   return rows.map((r) => r.worker_provider);
@@ -119,7 +120,7 @@ async function fetchActiveInfraGeoImpl(): Promise<InfraGeoPair[]> {
   const rows = (await db().execute(sql`
     SELECT DISTINCT worker_provider, region
     FROM worker_heartbeat
-    WHERE beat_at > now() - interval '5 minutes'
+    WHERE beat_at > now() - interval '5 minutes' ${andNotBlocked()}
   `)) as unknown as Array<{ worker_provider: string; region: string }>;
   const seen = new Set<string>();
   const out: InfraGeoPair[] = [];
@@ -174,7 +175,7 @@ export interface AggregateByMethodOpts {
 
 /**
  * Leaderboard aggregates per geo, read off the precompute (leaderboard_agg,
- * grain '1h'/'1d', refreshed every 5 min by the rollup tick — reading raw
+ * grain '1h'/'1d', refreshed every ~5/~30 min by the generator — reading raw
  * `samples` would scan the multi-million-row current-day partition): one query
  * per geo returning the full RowAgg (incl. failure_breakdown) for EVERY
  * requested method, keyed by method, so Balanced (45 methods × 6 geos) is 6
