@@ -5,6 +5,21 @@ Product releases for the RPC Benchmark Dashboard, following
 DB schema, infra, and fixes. Methodology and scoring behavior is documented in
 [`docs/methodology.md`](docs/methodology.md).
 
+## 1.3.2 — 2026-12-30
+
+- **Orca sends no longer go out with an expired blockhash.** The send tick fetched
+  one blockhash, then did each scenario's database work in turn. Transfers landed
+  about 12s into the tick, Raydium swaps about 24s, and Orca swaps, third in line,
+  usually missed the ~32s blockhash lifetime. About 18% landed on every provider,
+  which pulled the board's landing rate down to about 69% and pushed the adaptive
+  fee to its cap. Each scenario now gets a fresh blockhash right before its
+  challenge is created.
+- Send challenges expire after 15s instead of 30s, so a late claim is skipped
+  rather than scored as a miss. The fee controller's landing-rate query now names
+  the send targets so it can use the existing index.
+- Results recorded before this deploy aren't corrected. Deploy: generator only
+  (`SENDS_ENABLED=true`), no migration.
+
 ## 1.3.1 — 2026-12-28
 
 - **Generator no longer restarts every 30-60 minutes.** postgres.js closes each

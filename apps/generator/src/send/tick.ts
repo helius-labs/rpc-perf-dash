@@ -6,8 +6,13 @@
  * reference) with archetype='send'. The WORKER does the per-target fan-out
  * (it loads per-target wallets + dispatches). No commit-reveal, no seed.
  *
- * All targets in a tick share the same blockhash value + payload + priority fee
- * (fairness); each worker signs from its own per-target wallet (independence).
+ * All targets in a challenge share the same blockhash value + payload + priority
+ * fee (fairness); each worker signs from its own per-target wallet (independence).
+ *
+ * The blockhash is fetched per scenario, right before its challenge is created.
+ * A blockhash lasts 150 blocks (~32s at ~216ms slots), and one fetched at the
+ * top of the tick aged through every scenario's DB work: by the third scenario
+ * it had usually expired, so all targets were scored not_landed.
  *
  * The priority fee is ADAPTIVE — a proportional controller nudges it toward an
  * aggregate landing band of ~50–70% (the regime where send paths separate),
@@ -21,10 +26,12 @@ import type { DbClient, Vantage } from "@rpcbench/db";
 import { createReadyChallenge } from "@rpcbench/db";
 import { canonicalize } from "@rpcbench/shared/canonical";
 import type { RpcClient, Scenario, SwapDirection, SendChallengeParams } from "@rpcbench/shared";
-import { SEND_METHODOLOGY_VERSION } from "@rpcbench/shared";
+import { SEND_METHODOLOGY_VERSION, SEND_TARGET_CONFIGS } from "@rpcbench/shared";
 import { SCENARIO_CU_LIMIT } from "@rpcbench/send";
 
-const SEND_CHALLENGE_TTL_S = 30;
+/** Must stay well under the blockhash lifetime (~32s): a challenge claimed later
+ *  than this is skipped, not sent too late to land and scored against providers. */
+const SEND_CHALLENGE_TTL_S = 15;
 const FEE_MIN = 1_000;
 const FEE_MAX = 2_000_000;
 const FEE_INIT = 20_000;
@@ -36,10 +43,14 @@ const directionState = new Map<Scenario, SwapDirection>();
 
 /** Read the most recent aggregate landing rate for a scenario (0..1) or null. */
 async function recentLandingRate(db: DbClient, scenario: Scenario): Promise<number | null> {
+  // Naming the targets lets the (scenario, send_target, window_start) index seek
+  // to the window instead of reading the scenario's whole history.
+  const targets = sql.join(SEND_TARGET_CONFIGS.map((c) => sql`${c.name}`), sql`, `);
   const rows = (await db.execute(sql`
     SELECT sum(landed_count + reverted_count)::float / NULLIF(sum(sample_count_total), 0) AS rate
     FROM send_rollups_5m
-    WHERE scenario = ${scenario} AND window_start >= now() - interval '15 minutes'
+    WHERE scenario = ${scenario} AND send_target IN (${targets})
+      AND window_start >= now() - interval '15 minutes'
   `)) as unknown as { rate: number | null }[];
   return rows[0]?.rate ?? null;
 }
@@ -73,17 +84,23 @@ export interface SendTickDeps {
   sampleVantages: () => Vantage[];
   /** Scenarios enabled this deployment. */
   scenarios: readonly Scenario[];
+  /** Overridable for tests. */
+  createChallenge?: typeof createReadyChallenge;
 }
 
 /** Emit one send challenge per enabled scenario. */
 export async function runSendTick(deps: SendTickDeps): Promise<void> {
-  const { value: bh } = await deps.utility.call<{
-    value: { blockhash: string; lastValidBlockHeight: number };
-  }>("getLatestBlockhash", [{ commitment: "confirmed" }]);
-  const slot = await deps.utility.call<number>("getSlot", [{ commitment: "confirmed" }]);
-
+  const createChallenge = deps.createChallenge ?? createReadyChallenge;
   for (const scenario of deps.scenarios) {
+    const vantages = deps.sampleVantages();
+    if (vantages.length === 0) continue;
+
     const priorityFee = await nextFee(deps.db, scenario);
+    // Last read before the insert: nothing slow may sit between them.
+    const { context, value: bh } = await deps.utility.call<{
+      context: { slot: number };
+      value: { blockhash: string; lastValidBlockHeight: number };
+    }>("getLatestBlockhash", [{ commitment: "confirmed" }]);
     const isSwap = scenario !== "transfer";
     const params: SendChallengeParams = {
       scenario,
@@ -96,10 +113,7 @@ export async function runSendTick(deps: SendTickDeps): Promise<void> {
     };
     const commitment = createHash("sha256").update(canonicalize(params)).digest();
 
-    const vantages = deps.sampleVantages();
-    if (vantages.length === 0) continue;
-
-    await createReadyChallenge(
+    await createChallenge(
       deps.db,
       {
         method: `send:${scenario}`,
@@ -114,7 +128,7 @@ export async function runSendTick(deps: SendTickDeps): Promise<void> {
       // Placeholder reference — sends have no consensus reference; carry the
       // generator slot only (diagnostic; NOT the send baseline — confirm assigns
       // slot_sent on its own clock).
-      { response: null, hash: Buffer.alloc(32), tip_slot: BigInt(slot) },
+      { response: null, hash: Buffer.alloc(32), tip_slot: BigInt(context.slot) },
       vantages,
     );
   }
